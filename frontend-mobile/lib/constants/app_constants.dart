@@ -41,7 +41,11 @@ class AppConstants {
   // static const String baseUrl = 'http://localhost:5010';
 
   static const String sensorApiUrl = '$baseUrl/api/sensor/latest';
-  static const String predictUrl = '$baseUrl/api/prediction/predict/latest';
+  static const String predictUrl = '$baseUrl/api/prediction/predict';
+  static const String monitoringApiUrl = String.fromEnvironment(
+    'SMARTIC_MONITORING_API_URL',
+    defaultValue: 'http://43.157.213.152:58051/api/v1/monitoring',
+  );
   static const String websocketUrl = baseUrl;
   static const Duration pollInterval = Duration(seconds: 5);
   static const int maxFailedAttempts = 3;

@@ -69,7 +69,16 @@ app.use((req, res) => {
 
 // Error handler
 app.use((err, req, res, next) => {
-    console.error(err.stack);
+    // Return a clear 400 response when a request contains malformed JSON.
+    if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
+        console.warn('[WARN] JSON request tidak valid:', err.message);
+        return res.status(400).json({
+            status: 'error',
+            message: 'Format JSON pada request tidak valid.'
+        });
+    }
+
+    console.error(err.stack || err.message || err);
     res.status(500).json({
         status: 'error',
         message: 'Internal server error'

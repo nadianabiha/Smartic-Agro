@@ -1,11 +1,1 @@
-const express = require('express');
-const router = express.Router();
-const sensorController = require('../controllers/sensor.controller');
-
-// Endpoint untuk data sensor terbaru
-router.get('/sensor/latest', sensorController.getLatestData);
-
-// Health check endpoint
-router.get('/health', sensorController.getHealth);
-
-module.exports = router;
+const express=require('express');const router=express.Router();const controller=require('../controllers/sensor.controller');const verifyToken=require('../middleware/auth.middleware');router.get('/sensor/latest',controller.getLatestData);router.post('/sensor/save',verifyToken,controller.saveLatestData);router.get('/health',controller.getHealth);module.exports=router;

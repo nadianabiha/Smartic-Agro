@@ -20,6 +20,6 @@ class ApiConfig {
   static const String sensorLatest = '$baseUrl/sensor/latest';
 
   // Prediction endpoints
-  static const String predict = '$baseUrl/predict';
-  static const String predictLatest = '$baseUrl/predict/latest';
+  static const String predict = '$baseUrl/prediction/predict';
+  static const String predictLatest = '$baseUrl/prediction/predict/latest';
 }

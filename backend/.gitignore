@@ -22,3 +22,6 @@ backup_*.sql
 .idea/
 *.swp
 *.swo
+.env
+.env.*
+!.env.example

@@ -1,11 +1,11 @@
 {
-    "name": "smartic",
-    "short_name": "smartic",
+    "name": "Smartic Agro",
+    "short_name": "Smartic",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#FAF9E7",
+    "theme_color": "#4F8B36",
+    "description": "Smartic Agro - Sistem rekomendasi tanaman presisi.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

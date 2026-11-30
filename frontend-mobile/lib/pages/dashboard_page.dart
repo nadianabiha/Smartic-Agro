@@ -1,5 +1,7 @@
+import '../services/mqtt_service.dart';
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
@@ -32,6 +34,7 @@ class _DashboardPageState extends State<DashboardPage>
   final _storageService = StorageService();
   final _authService = AuthService();
   final _websocketService = WebSocketService();
+  final _mqttService = MqttSensorService();
 
   // Controller untuk sensor & lokasi
   late final List<TextEditingController> _controllers;
@@ -94,6 +97,7 @@ class _DashboardPageState extends State<DashboardPage>
       'color': AppColors.primary,
       'unit': ''
     },
+    {'key':'ec','label':'EC','icon':Icons.bolt,'color':AppColors.warning,'unit':'µS/cm'},
   ];
 
   @override
@@ -118,26 +122,58 @@ class _DashboardPageState extends State<DashboardPage>
   }
 
   Future<void> _init() async {
-    _setupWebSocket();
-    _fetchSensorData();
-    _checkLocationPermission();
-  }
+  _setupWebSocket();
+  _checkLocationPermission();
+}
 
   @override
-  void dispose() {
-    _pulseCtrl.dispose();
-    _websocketService.disconnect();
-    for (var c in _controllers) {
-      c.dispose();
-    }
-    super.dispose();
+void dispose() {
+  _pulseCtrl.dispose();
+  _mqttService.dispose();
+  _websocketService.disconnect();
+
+  for (var c in _controllers) {
+    c.dispose();
   }
+
+  super.dispose();
+}
 
   // ── WebSocket & Fetch ───────────────────────────────────────────────────
   void _setupWebSocket() {
-    _websocketService.connect(AppConstants.websocketUrl);
-    _websocketService.addSensorDataListener(_onSensorDataReceived);
-  }
+  _mqttService.sensorStream.listen(_onMqttSensorReceived);
+  _mqttService.connect();
+}
+
+void _onMqttSensorReceived(Map<String, dynamic> json) {
+  final npk = json['NPK_7_in_1'] ?? {};
+  final cwt = json['CWT_TH02S'] ?? {};
+  final gps = json['GPS'] ?? {};
+
+  final data = SensorData.fromJson({
+    'N': npk['nitrogen'] ?? 0,
+    'P': npk['phosphorus'] ?? 0,
+    'K': npk['potassium'] ?? 0,
+    'temperature': npk['soil_temperature'] ?? 0,
+    'humidity': npk['soil_moisture'] ?? 0,
+    'pH': npk['soil_ph'] ?? 0,
+    'ec': npk['soil_ec'] ?? 0,
+    'lat': gps['latitude'] ?? 0,
+    'lon': gps['longitude'] ?? 0,
+    'alt': gps['altitude'] ?? 0,
+    'sat': gps['satellites'] ?? 0,
+    'timestamp': DateTime.now().millisecondsSinceEpoch / 1000,
+    'status_mqtt': 'CONNECTED',
+  });
+
+  setState(() {
+    _sensorData = data;
+    _lastUpdate = DateTime.now();
+    _mqttStatus = 'CONNECTED';
+  });
+
+  _updateControllers(data);
+}
 
   void _onSensorDataReceived(Map<String, dynamic> data) {
     if (!mounted) return;
@@ -205,32 +241,46 @@ class _DashboardPageState extends State<DashboardPage>
   }
 
   Future<void> _fetchSensorData() async {
-    setState(() => _isLoadingSensor = true);
-    final data = await _sensorService.fetchLatestSensorData();
+  if (!mounted) return;
+
+  setState(() {
+    _isLoadingSensor = true;
+    _mqttStatus = 'CONNECTING';
+  });
+
+  try {
+    if (!_mqttService.isConnected) {
+      await _mqttService.connect();
+    }
+  } catch (e) {
     if (mounted) {
       setState(() {
-        _sensorData = data;
-        _lastUpdate = DateTime.now();
+        _mqttStatus = 'DISCONNECTED';
+      });
+    }
+  } finally {
+    if (mounted) {
+      setState(() {
         _isLoadingSensor = false;
-        if (data != null) _updateControllers(data);
       });
     }
   }
+}
 
-  Future<void> _checkLocationPermission() async {
-    final hasService = await Geolocator.isLocationServiceEnabled();
-    if (!hasService) {
-      _showSnackBar('Aktifkan layanan lokasi', AppColors.warning);
-      return;
-    }
+Future<void> _checkLocationPermission() async {
+  final hasService = await Geolocator.isLocationServiceEnabled();
 
-    final status = await ph.Permission.location.request();
-    if (status.isDenied || status.isPermanentlyDenied) {
-      _showSnackBar('Izin lokasi diperlukan', AppColors.warning);
-    }
+  if (!hasService) {
+    _showSnackBar('Aktifkan layanan lokasi', AppColors.warning);
+    return;
   }
 
-  // ── Ambil Lokasi ────────────────────────────────────────────────────────
+  final status = await ph.Permission.location.request();
+
+  if (status.isDenied || status.isPermanentlyDenied) {
+    _showSnackBar('Izin lokasi diperlukan', AppColors.warning);
+  }
+}
   Future<void> _requestPermissionsAndLocation() async {
     setState(() => _isLoadingLocation = true);
     try {
@@ -309,32 +359,8 @@ class _DashboardPageState extends State<DashboardPage>
   }
 
   // ── UI Widgets ──────────────────────────────────────────────────────────
-  Widget _buildSensorCard(Map<String, dynamic> sensor, int index) {
-    final raw = _controllers[index].text;
-    final displayValues = <String>[_controllers[0].text, _controllers[1].text, _controllers[2].text, _controllers[5].text, _controllers[3].text, _sensorData?.ec.toStringAsFixed(1) ?? '0'];
-    final parsed = double.tryParse(displayValues[index]);
-    final hasData = parsed != null && parsed > 0;
-    final colors = <Color>[const Color(0xFFE4F5DF), const Color(0xFFFFF0D5), const Color(0xFFFFE3E5), const Color(0xFFE0F0FF), const Color(0xFFFFE3DF), const Color(0xFFF0E2FF)];
-    final indexColor = <Color>[const Color(0xFF21884D), const Color(0xFFC88A18), const Color(0xFFD34F5A), const Color(0xFF347FB5), const Color(0xFFD85E52), const Color(0xFF8956B5)];
-    final labels = <String>['N', 'P', 'K', 'pH', 'Suhu', 'EC'];
-    final values = <String>[
-      _controllers[0].text, _controllers[1].text, _controllers[2].text,
-      _controllers[5].text, _controllers[3].text, _sensorData?.ec.toStringAsFixed(1) ?? '0'
-    ];
-    final units = <String>['mg/kg', 'mg/kg', 'mg/kg', '', '°C', 'dS/m'];
-    final i = index;
-    return Container(
-      decoration: BoxDecoration(color: colors[i], borderRadius: BorderRadius.circular(13)),
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
-      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        Text(labels[i], style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: indexColor[i])),
-        const SizedBox(height: 5),
-        Text(hasData ? values[i] : '—', style: TextStyle(fontSize: 21, height: 1.1, fontWeight: FontWeight.w800, color: indexColor[i])),
-        const SizedBox(height: 3),
-        Text(units[i], style: TextStyle(fontSize: 9, color: indexColor[i].withValues(alpha: .8))),
-      ]),
-    );
-  }
+  Widget _buildSensorCard(Map<String,dynamic> sensor,int index){final d=_sensorData;final key=sensor['key'] as String;double? val;if(d!=null){switch(key){case 'n':val=d.n;break;case 'p':val=d.p;break;case 'k':val=d.k;break;case 'pH':val=d.pH;break;case 'temperature':val=d.temperature;break;case 'humidity':val=d.humidity;break;case 'ec':val=d.ec;break;}}return ClipRRect(borderRadius:BorderRadius.circular(20),child:BackdropFilter(filter:ImageFilter.blur(sigmaX:13,sigmaY:13),child:Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:Colors.white.withValues(alpha:.65),borderRadius:BorderRadius.circular(20),border:Border.all(color:Colors.white.withValues(alpha:.85)),boxShadow:[BoxShadow(color:const Color(0xFF326A45).withValues(alpha:.08),blurRadius:14,offset:const Offset(0,5))]),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Icon(sensor['icon'] as IconData,color:const Color(0xFF347D4D),size:24),const SizedBox(height:8),Text(sensor['label'] as String,style:const TextStyle(fontSize:11,fontWeight:FontWeight.w700,color:Color(0xFF284936)),textAlign:TextAlign.center),const SizedBox(height:5),Text(val==null?'—':val.toStringAsFixed(1),style:const TextStyle(fontSize:21,fontWeight:FontWeight.w800,color:Color(0xFF195B36))),Text(sensor['unit'] as String,style:const TextStyle(fontSize:9,color:Color(0xFF62836C)))]))));}
+  Future<void> _sendSensorReading() async {if(_sensorData==null||!(_sensorData!.n>0||_sensorData!.p>0||_sensorData!.k>0)){_showSnackBar('Belum ada pembacaan sensor valid.',AppColors.warning);return;}setState(()=>_isLoadingSensor=true);try{await _sensorService.sendLatestSensorData(_sensorData!);if(mounted)_showSnackBar('Data sensor berhasil dikirim dan disimpan.',AppColors.success);}catch(e){if(mounted)_showSnackBar('Gagal menyimpan: $e',AppColors.error);}finally{if(mounted)setState(()=>_isLoadingSensor=false);}}
 
   Widget _buildLocationCard() {
     final lat = _controllers[_sensors.length].text;
@@ -563,7 +589,7 @@ class _DashboardPageState extends State<DashboardPage>
     final now = DateTime.now();
     final dateText = '${now.day.toString().padLeft(2, '0')} ${_monthName(now.month)} ${now.year}';
     return Scaffold(
-      backgroundColor: const Color(0xFFF0F7F2),
+      backgroundColor: const Color(0xFFE8F1E5),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -589,13 +615,15 @@ class _DashboardPageState extends State<DashboardPage>
                       const SizedBox(height: 5),
                       const Text('Pantau kondisi tanah dan rekomendasi tanaman lahan Anda.', style: TextStyle(fontSize: 11, color: Color(0xFF84968A))),
                       const SizedBox(height: 17),
-                      InkWell(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LandProfilePage())), borderRadius: BorderRadius.circular(16), child: Container(width: double.infinity, padding: const EdgeInsets.all(15), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF08783D), Color(0xFF22A65A)]), borderRadius: BorderRadius.circular(16)), child: Row(children: [Container(width: 38, height: 38, decoration: BoxDecoration(color: Colors.white.withValues(alpha: .18), shape: BoxShape.circle), child: const Icon(Icons.location_on_outlined, color: Colors.white, size: 21)), const SizedBox(width: 11), const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('LAHAN AKTIF', style: TextStyle(color: Color(0xFFD6F4DF), fontSize: 8, fontWeight: FontWeight.w800)), SizedBox(height: 4), Text('Lahan 1 · Kebun Dalam', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700))])), const Text('Lihat detail', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w600)), const SizedBox(width: 3), const Icon(Icons.chevron_right, color: Colors.white, size: 19)]))),
+                      InkWell(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LandProfilePage(data: _sensorData))), borderRadius: BorderRadius.circular(16), child: Container(width: double.infinity, padding: const EdgeInsets.all(15), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF08783D), Color(0xFF22A65A)]), borderRadius: BorderRadius.circular(16)), child: Row(children: [Container(width: 38, height: 38, decoration: BoxDecoration(color: Colors.white.withValues(alpha: .18), shape: BoxShape.circle), child: const Icon(Icons.location_on_outlined, color: Colors.white, size: 21)), const SizedBox(width: 11), const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('LAHAN AKTIF', style: TextStyle(color: Color(0xFFD6F4DF), fontSize: 8, fontWeight: FontWeight.w800)), SizedBox(height: 4), Text('Lahan 1 · Kebun Dalam', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700))])), const Text('Lihat detail', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w600)), const SizedBox(width: 3), const Icon(Icons.chevron_right, color: Colors.white, size: 19)]))),
                       const SizedBox(height: 8),
                       Row(children: [Expanded(child: Text(dateText, style: const TextStyle(fontSize: 9, color: Color(0xFF8A9B90)))), Container(width: 6, height: 6, decoration: BoxDecoration(color: _mqttStatus.contains('CONNECTED') ? const Color(0xFF25A45A) : Colors.orange, shape: BoxShape.circle)), const SizedBox(width: 4), Text(_mqttStatus.contains('CONNECTED') ? 'Terhubung' : 'Menghubungkan', style: const TextStyle(fontSize: 9, color: Color(0xFF43845D)))]),
                       const SizedBox(height: 22),
-                      Row(children: [const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('PENGUKURAN TERBARU', style: TextStyle(fontSize: 9, letterSpacing: .6, fontWeight: FontWeight.w800, color: Color(0xFF789083)),), SizedBox(height: 4), Text('Kondisi Tanah', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF173A25)))])), TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LandProfilePage())), child: const Text('Lihat Detail  →', style: TextStyle(fontSize: 10, color: Color(0xFF08783D), fontWeight: FontWeight.w700)))]),
+                      Row(children: [const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('PENGUKURAN TERBARU', style: TextStyle(fontSize: 9, letterSpacing: .6, fontWeight: FontWeight.w800, color: Color(0xFF789083)),), SizedBox(height: 4), Text('Kondisi Tanah', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF173A25)))])), TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LandProfilePage(data: _sensorData))), child: const Text('Lihat Detail  →', style: TextStyle(fontSize: 10, color: Color(0xFF08783D), fontWeight: FontWeight.w700)))]),
                       const SizedBox(height: 7),
-                      GridView.builder(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 7, mainAxisSpacing: 7, childAspectRatio: 1.18), itemCount: 6, itemBuilder: (context, index) => _buildSensorCard(_sensors[index], index)),
+                      GridView.builder(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 7, mainAxisSpacing: 7, childAspectRatio: 1.05), itemCount: 7, itemBuilder: (context, index) => _buildSensorCard(_sensors[index], index)),
+                      const SizedBox(height: 12),
+                      SizedBox(width:double.infinity,height:50,child:ElevatedButton.icon(onPressed:_isLoadingSensor?null:_sendSensorReading,icon:const Icon(Icons.cloud_upload_outlined),label:const Text('Kirim Data Sensor'),style:ElevatedButton.styleFrom(backgroundColor:const Color(0xFF286B45),foregroundColor:Colors.white,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16)),elevation:5))),
                       const SizedBox(height: 22),
                       const Text('BERDASARKAN KONDISI TANAH', style: TextStyle(fontSize: 9, letterSpacing: .6, fontWeight: FontWeight.w800, color: Color(0xFF789083))),
                       const SizedBox(height: 4),
