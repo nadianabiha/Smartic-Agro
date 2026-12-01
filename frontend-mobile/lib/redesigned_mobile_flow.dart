@@ -5,10 +5,10 @@ import 'services/sensor_service.dart';
 import 'models/prediction_models.dart';
 import 'dart:ui';
 
-const _green = Color(0xFF568D35);
-const _deep = Color(0xFF285B2C);
-const _cream = Color(0xFFFFF9E9);
-const _ink = Color(0xFF20251E);
+const _green = Color(0xFFB85C52);
+const _deep = Color(0xFF71363D);
+const _cream = Color(0xFFFFF7F3);
+const _ink = Color(0xFF302629);
 
 class SmarticFlow extends StatelessWidget {
   const SmarticFlow({super.key});
@@ -24,8 +24,8 @@ class SmarticFlow extends StatelessWidget {
 class _Backdrop extends StatelessWidget {
   final Widget child; const _Backdrop({required this.child});
   @override Widget build(BuildContext context) => Container(
-    decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter,end: Alignment.bottomCenter,colors:[Color(0xFFFFFDF4),Color(0xFFF3F2D7),Color(0xFFE6EFCB)])),
-    child: Stack(children:[Positioned(top:-35,right:-25,child:Icon(Icons.eco,size:150,color:Color(0x333F8C37))),Positioned(bottom:-45,left:-35,child:Icon(Icons.grass,size:180,color:Color(0x334F8B36))),SafeArea(child:child)]));
+    decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter,end: Alignment.bottomCenter,colors:[Color(0xFFFFFCF8),Color(0xFFF8EAE5),Color(0xFFF1DCD7)])),
+    child: Stack(children:[Positioned(top:-35,right:-25,child:Icon(Icons.eco,size:150,color:Color(0x33B85C52))),Positioned(bottom:-45,left:-35,child:Icon(Icons.grass,size:180,color:Color(0x337C4248))),SafeArea(child:child)]));
 }
 
 class _Brand extends StatelessWidget { final double size; const _Brand({this.size=42});
@@ -105,25 +105,43 @@ class _AuthScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        body: _Backdrop(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 28),
-              child: Column(
-                children: [
-                  const SizedBox(height: 22),
-                  const _Brand(size: 55),
-                  const SizedBox(height: 42),
-                  Text(title, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900, color: _ink)),
-                  const SizedBox(height: 8),
-                  Text(subtitle, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14)),
-                  const SizedBox(height: 28),
-                  form,
-                  const SizedBox(height: 35),
-                ],
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            final isWide = constraints.maxWidth >= 720;
+            return _Backdrop(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.symmetric(horizontal: isWide ? 24 : 18, vertical: 24),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 460),
+                    child: Container(
+                      padding: EdgeInsets.symmetric(horizontal: isWide ? 32 : 22, vertical: 30),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(.72),
+                        borderRadius: BorderRadius.circular(30),
+                        border: Border.all(color: Colors.white.withOpacity(.9), width: 1.2),
+                        boxShadow: const [
+                          BoxShadow(color: Color(0x1A71363D), blurRadius: 32, offset: Offset(0, 14)),
+                        ],
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const _Brand(size: 48),
+                          const SizedBox(height: 24),
+                          Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900, color: _ink)),
+                          const SizedBox(height: 8),
+                          Text(subtitle, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, height: 1.45, color: Color(0xFF65575A))),
+                          const SizedBox(height: 26),
+                          form,
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ),
+            );
+          },
         ),
       );
 }
@@ -336,7 +354,7 @@ class _FlowHomeState extends State<FlowHome> {
         ),
       );
 
-  Widget _glass({required Widget child}) => ClipRRect(borderRadius:BorderRadius.circular(24),child:BackdropFilter(filter:ImageFilter.blur(sigmaX:16,sigmaY:16),child:Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:Colors.white.withOpacity(.48),borderRadius:BorderRadius.circular(24),border:Border.all(color:Colors.white.withOpacity(.85),width:1.2),boxShadow:const[BoxShadow(color:Color(0x183A6635),blurRadius:18,offset:Offset(0,8))]),child:child)));
+  Widget _glass({required Widget child}) => ClipRRect(borderRadius:BorderRadius.circular(24),child:BackdropFilter(filter:ImageFilter.blur(sigmaX:16,sigmaY:16),child:Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:Colors.white.withOpacity(.48),borderRadius:BorderRadius.circular(24),border:Border.all(color:Colors.white.withOpacity(.85),width:1.2),boxShadow:const[BoxShadow(color:Color(0x184F3035),blurRadius:18,offset:Offset(0,8))]),child:child)));
 
   Widget _metricCard(IconData icon,String title,String value,String unit)=>InkWell(onTap:()=>setState(()=>tab=2),borderRadius:BorderRadius.circular(22),child:_glass(child:SizedBox(width:double.infinity,child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.center,children:[Icon(icon,color:_green,size:21),const SizedBox(height:8),Text(title,style:const TextStyle(fontSize:12,fontWeight:FontWeight.w700,color:_ink)),const SizedBox(height:3),Text(value,style:const TextStyle(fontSize:22,fontWeight:FontWeight.w900,color:_deep)),Text(unit,style:TextStyle(fontSize:10,color:_ink.withOpacity(.65)))]))));
 
